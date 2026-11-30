@@ -4,9 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#e8702a" />
-  <meta name="description" content="Bol Khata: start a conversation and speak your sales, udhaar and payments. Everything is saved to your khata." />
+  <meta name="description" content="sonic-loom: start a conversation and speak your sales, udhaar and payments. Everything is saved to your khata." />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <title>Bol Khata · Voice ledger</title>
+  <title>sonic-loom · Voice ledger</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body data-state="idle">
@@ -19,7 +19,7 @@
         <span class="logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
         </span>
-        <strong>Bol<span>Khata</span></strong>
+        <strong>sonic<span>loom</span></strong>
       </div>
 
       <button id="close-menu" class="icon-btn close-menu" type="button" aria-label="Close menu">✕</button>
@@ -44,13 +44,20 @@
           <span class="logo" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
           </span>
-          <strong>Bol Khata</strong>
+          <strong>sonic-loom</strong>
         </div>
         <div class="mobile-actions">
           <button id="theme-mobile" class="icon-btn" type="button" aria-label="Switch light or dark theme">◐</button>
           <button id="menu-btn" class="icon-btn" type="button" aria-label="Open features menu" aria-controls="sidebar">☰</button>
         </div>
       </header>
+
+      <!-- Raksha SOS red alert: shows on every screen while the alert is on -->
+      <div id="sos-banner" class="sos-banner" role="alert" hidden>
+        <span class="sos-badge" aria-hidden="true">SOS</span>
+        <strong>Raksha SOS chalu hai</strong>
+        <button id="sos-exit" class="btn sos-exit" type="button">I'm Safe / Exit Alert</button>
+      </div>
 
       <!-- Desktop top bar: search and the udhaar bell -->
       <header class="topbar-desk">

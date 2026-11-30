@@ -231,7 +231,7 @@ main:focus { outline: none; }
 .segmented button { font: inherit; font-size: 0.9rem; font-weight: 700; min-height: 36px; padding: 6px 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; }
 .segmented button[aria-checked="true"] { background: var(--ink); color: var(--bg); }
 
-input[type="text"], input[type="number"], input[type="search"], textarea {
+input[type="text"], input[type="number"], input[type="search"], input[type="tel"], select, textarea {
   font: inherit; font-size: 16px; color: var(--ink);
   background: var(--surface-2); border: 1px solid var(--line);
   border-radius: var(--radius-sm); padding: 12px 14px; width: 100%; min-width: 0;
@@ -442,6 +442,73 @@ fieldset.kind input { accent-color: var(--ink); width: 18px; height: 18px; }
 
 /* ---------- feature placeholder ---------- */
 .coming { margin-top: 4px; }
+
+/* ---------- Raksha SOS (Feature 3): high-contrast red alert ---------- */
+.sos-banner {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 12px 20px; background: #DC2626; color: #fff; font-size: 1.05rem;
+  box-shadow: 0 4px 16px rgba(220, 38, 38, 0.4);
+}
+.sos-banner[hidden] { display: none !important; }
+.sos-banner strong { flex: 1; min-width: 0; }
+.sos-banner .sos-exit { background: #fff; color: #991B1B; min-height: 44px; }
+.sos-badge {
+  display: inline-grid; place-items: center; min-width: 52px; height: 36px; padding: 0 10px;
+  border-radius: 999px; background: #fff; color: #DC2626; font-weight: 900; letter-spacing: 0.04em;
+  animation: sos-pulse 1.1s ease-in-out infinite;
+}
+@keyframes sos-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7); }
+  50% { transform: scale(1.08); box-shadow: 0 0 0 10px rgba(255, 255, 255, 0); }
+}
+.sos-alert {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 16px; border-radius: 18px; border: 2px solid #DC2626; background: #FEF2F2; color: #7F1D1D;
+}
+.sos-alert.on { background: #DC2626; color: #fff; }
+.sos-alert.on .sos-badge { background: #fff; color: #DC2626; }
+.sos-alert .sos-badge { background: #DC2626; color: #fff; }
+.sos-alert-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.sos-alert .sos-exit { background: #7F1D1D; color: #fff; min-height: 48px; }
+.helpline-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.helpline {
+  display: grid; gap: 4px; min-height: 96px; padding: 16px; border-radius: 16px;
+  background: #DC2626; color: #fff; text-decoration: none; text-align: left;
+}
+.helpline:hover { background: #B91C1C; }
+.helpline-number { font-size: 1.9rem; font-weight: 900; letter-spacing: 0.02em; }
+.helpline-label { font-weight: 800; font-size: 1rem; }
+.helpline-detail { font-size: 0.85rem; opacity: 0.92; }
+.sos-card { display: grid; gap: 12px; }
+.sos-wa {
+  display: grid; place-items: center; min-height: 60px; padding: 12px 18px; border-radius: 14px;
+  background: #16A34A; color: #fff; font-weight: 900; font-size: 1.1rem; text-decoration: none;
+}
+.sos-wa:hover { background: #15803D; }
+.sos-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.sos-row > * { flex: 1 1 160px; }
+.sos-contact { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
+.sos-contact label { font-weight: 700; }
+body[data-sos="on"] .content { box-shadow: inset 0 0 0 4px #DC2626; }
+@media (max-width: 520px) {
+  .sos-banner { padding: 10px 14px; }
+  .helpline-grid { grid-template-columns: minmax(0, 1fr); }
+  .helpline { min-height: 84px; }
+  .sos-row > * { flex: 1 1 100%; }
+  .sos-alert { flex-direction: column; align-items: stretch; }
+  .sos-alert .sos-exit { width: 100%; }
+  .sos-banner .sos-exit { width: 100%; }
+}
+
+.farm-answer { white-space: pre-wrap; line-height: 1.55; }
+
+/* government scheme cards (Sarkari Yojana Mitra) */
+.schemes { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.scheme { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+.scheme p { margin: 0; }
+.docs { margin: 0; padding-left: 20px; display: grid; gap: 2px; }
+details.card summary { cursor: pointer; font-weight: 700; }
 
 /* trust card for money actions: big, high-contrast buttons */
 .trust-summary { font-size: 1.25rem; font-weight: 700; line-height: 1.35; }

@@ -11,7 +11,7 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 // Add the other features to this list; each one gets its own page automatically.
 const FEATURES = [
   {
-    id: 'bolkhata', name: 'Bol Khata', icon: '📒', group: 'OVERVIEW',
+    id: 'bolkhata', name: 'sonic-loom', icon: '📒', group: 'OVERVIEW',
     children: [
       { view: 'voice', name: 'Conversation', icon: '🎙️' },
       { view: 'today', name: "Today's sales", icon: '🧾' },
@@ -21,10 +21,18 @@ const FEATURES = [
     ],
   },
   // Placeholders for the other features. Rename them to the real feature names.
-  ...Array.from({ length: 14 }, (_, i) => ({ id: `f-${i + 2}`, name: `Feature ${i + 2}`, icon: '✨', group: 'MORE FEATURES', children: [] })),
+  ...Array.from({ length: 14 }, (_, i) => ({ id: `f-${i + 2}`, name: `Feature ${i + 2}`, icon: '✨', group: 'COMING SOON', children: [] })),
 ];
 const BOL_VIEWS = FEATURES[0].children.map((c) => c.view);
-FEATURES[1].name = 'Zero-Hunting Launcher'; // Feature 2 is the first Voice App-Bridge feature (payments first)
+FEATURES[1].name = 'Sarkari Yojana Mitra'; // Feature 2: government schemes that may fit the person
+FEATURES[2].name = 'Raksha SOS'; // Feature 3: emergency help (frontend only)
+// Features 2 and 3 are built, so they sit in their own group. Features 4 to 15 are planned.
+FEATURES[1].group = 'FEATURES';
+FEATURES[2].group = 'FEATURES';
+FEATURES[3].name = 'Kisan Sahayak'; // Feature 4: farming questions answered by Gemini (server-side key)
+FEATURES[3].group = 'FEATURES';
+FEATURES[4].name = 'Study & Task Reminders'; // Feature 5: reminders by voice, saved on this device
+FEATURES[4].group = 'FEATURES';
 const expanded = new Set(['bolkhata']); // which features are open in the sidebar
 
 const storage = {
@@ -94,7 +102,7 @@ async function api(path, options = {}) {
       body: options.body ? JSON.stringify(options.body) : undefined,
     });
   } catch {
-    throw new Error('Cannot reach the Bol Khata server. Start it with "docker compose up" or "npm start".');
+    throw new Error('Cannot reach the sonic-loom server. Start it with "docker compose up" or "npm start".');
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
@@ -213,10 +221,10 @@ function startSession() {
     $('text').focus();
     return;
   }
+  // Start works from any page: it does not change the page, and the voice listens for every feature.
   state.session = true;
-  location.hash = '#voice';
-  addBubble('assistant', 'Haan, bolo. Sale, udhaar, payment ya balance.');
-  speak('Haan, bolo.').then(() => { if (state.session) listen(); });
+  addBubble('assistant', 'Haan, bolo. Main sun raha hoon.');
+  speak('Haan, bolo. Main sun raha hoon.').then(() => { if (state.session) listen(); });
   refreshStatus();
 }
 
@@ -407,6 +415,27 @@ async function listenServer() {
 async function handle(rawText) {
   const text = rawText.trim();
   if (!text) return;
+  // Emergency words switch straight to Raksha SOS, from any screen, before anything is sent to the server.
+  if (isSosTrigger(text)) {
+    $('text').value = '';
+    activateSos();
+    return;
+  }
+  // During an alert, ordinary speech must not open Bol Khata forms. Only "safe" or "band karo" ends the alert.
+  if (sos.active) {
+    $('text').value = '';
+    const clean = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()} `;
+    if (SOS_SAFE_WORDS.some((w) => clean.includes(` ${w} `))) {
+      deactivateSos();
+      speak('Theek hai. SOS band kar diya.');
+    } else {
+      addBubble('user', text);
+      const message = 'Raksha SOS chalu hai. Helpline button dabayein, ya safe hone par "safe" bolein.';
+      addBubble('assistant', message);
+      speak(message);
+    }
+    return;
+  }
   if (state.busy) {
     toast('One moment, still working on the last command.', 'warn');
     return;
@@ -449,7 +478,26 @@ async function handle(rawText) {
       closeConfirm(); // anything else is a new command
     }
 
+    // A reminder (a reminder word plus a time) is saved on this device, not sent to the server.
+    if (isReminderRequest(text)) {
+      addReminderFromText(text);
+      return;
+    }
+
+    // A farming question (a farm word plus a question word) goes to Kisan Sahayak, not to the shop ledger.
+    if (isFarmQuestion(text)) {
+      await askFarmAndSpeak(text);
+      return;
+    }
+
     const result = await api('/api/command', { method: 'POST', body: { text } });
+    if (result.type === 'schemes') {
+      state.lastSchemes = result;
+      addBubble('assistant', result.message);
+      speak(result.message);
+      if (route().feature.id === 'f-2') renderView('feature');
+      return;
+    }
     if (result.preview) {
       // Udhaar or payment: show the trust card and read it back before anything is saved.
       openTrust(result, text);
@@ -696,33 +744,10 @@ async function runAndRefresh(text) {
 
 // ---------- trust card: udhaar and payments are confirmed before they are saved ----------
 
-const LAUNCH_LABELS = {
-  call: '✓ Haan, call karo',
-  whatsapp: '✓ Haan, WhatsApp kholo',
-  maps: '✓ Haan, Maps kholo',
-  gov: '✓ Haan, website kholo',
-};
-
 function openTrust(result, text) {
   state.pendingCommand = { text, result };
-  if (result.type === 'pay') {
-    const payee = getPayee(result.name);
-    $('trust-summary').textContent = payee && payee.upi
-      ? `${result.message} UPI: ${payee.upi}`
-      : `${result.message} Is naam ka UPI ID pehle Zero-Hunting Launcher page par save karein.`;
-    $('trust-yes').textContent = '✓ Haan, UPI app kholo';
-  } else if (result.type === 'launch') {
-    let summary = result.message;
-    if (result.kind === 'whatsapp') {
-      const payee = getPayee(result.name);
-      if (!payee || !payee.phone) summary += ' Is naam ka WhatsApp number pehle Zero-Hunting Launcher page par save karein.';
-    }
-    $('trust-summary').textContent = summary;
-    $('trust-yes').textContent = LAUNCH_LABELS[result.kind] || '✓ Haan';
-  } else {
-    $('trust-summary').textContent = result.message;
-    $('trust-yes').textContent = '✓ Haan, sahi hai';
-  }
+  $('trust-summary').textContent = result.message;
+  $('trust-yes').textContent = '✓ Haan, sahi hai';
   if (!$('trust').open) $('trust').showModal();
 }
 
@@ -731,65 +756,9 @@ function closeTrust() {
   if ($('trust').open) $('trust').close();
 }
 
-// byButton is false when the answer came by voice. Browsers open the UPI app only after a tap.
 async function confirmTrust(byButton = true) {
   const pending = state.pendingCommand;
   if (!pending) return;
-
-  if (pending.result.type === 'pay') {
-    if (!byButton) {
-      const message = 'Neeche button dabakar UPI app kholiye.';
-      addBubble('assistant', message);
-      speak(message);
-      return;
-    }
-    const payee = getPayee(pending.result.name);
-    closeTrust();
-    if (!payee || !payee.upi) {
-      const message = 'Pehle is naam ka UPI ID save karein.';
-      addBubble('assistant', message);
-      toast(message, 'warn');
-      speak(message);
-      return;
-    }
-    addBubble('assistant', `${capitalise(payee.name)} ko ₹${pending.result.amount}. UPI app khul rahi hai.`);
-    window.location.href = upiLink(payee.upi, payee.name, pending.result.amount);
-    return;
-  }
-
-  if (pending.result.type === 'launch') {
-    const r = pending.result;
-    if (!byButton) {
-      const message = 'Neeche button dabakar khulne dijiye.';
-      addBubble('assistant', message);
-      speak(message);
-      return;
-    }
-    closeTrust();
-    if (r.kind === 'call') {
-      addBubble('assistant', `${r.label} (${r.number}) ko call kar rahe hain.`);
-      window.location.href = `tel:${r.number}`;
-      return;
-    }
-    if (r.kind === 'maps' || r.kind === 'gov') {
-      addBubble('assistant', r.kind === 'maps' ? 'Google Maps khul raha hai.' : `${r.name} khul rahi hai.`);
-      window.open(r.url, '_blank', 'noopener');
-      return;
-    }
-    if (r.kind === 'whatsapp') {
-      const payee = getPayee(r.name);
-      if (!payee || !payee.phone) {
-        const message = 'Pehle is naam ka WhatsApp number save karein.';
-        addBubble('assistant', message);
-        toast(message, 'warn');
-        speak(message);
-        return;
-      }
-      addBubble('assistant', `${capitalise(payee.name)} ko WhatsApp par message khul raha hai.`);
-      window.open(`https://wa.me/${payee.phone}?text=${encodeURIComponent(r.text)}`, '_blank', 'noopener');
-      return;
-    }
-  }
 
   closeTrust();
   try {
@@ -904,7 +873,7 @@ function currentView() {
 }
 
 function viewName(view) {
-  return FEATURES[0].children.find((c) => c.view === view)?.name || 'Bol Khata';
+  return FEATURES[0].children.find((c) => c.view === view)?.name || 'sonic-loom';
 }
 
 function showView() {
@@ -915,7 +884,7 @@ function showView() {
   renderNav(r);
   updateBell();
   closeMenu();
-  document.title = `${r.view === 'feature' ? r.feature.name : viewName(r.view)} · Bol Khata`;
+  document.title = `${r.view === 'feature' ? r.feature.name : viewName(r.view)} · sonic-loom`;
   renderView(r.view);
 }
 
@@ -961,103 +930,522 @@ function renderNav(r) {
 }
 
 function renderFeature(feature) {
-  if (feature.id === 'f-2') return renderLauncher();
+  if (feature.id === 'f-2') return renderSchemeFinder();
+  if (feature.id === 'f-3') return renderRaksha();
+  if (feature.id === 'f-4') return renderFarmHelp();
+  if (feature.id === 'f-5') return renderStudy();
+  const number = FEATURES.indexOf(feature) + 1;
   $('feature-page').replaceChildren(
-    el('p', { className: 'eyebrow', text: 'Feature' }),
+    el('p', { className: 'eyebrow', text: `Feature ${number} of ${FEATURES.length} · Coming soon` }),
     el('h1', { text: feature.name }),
     el('div', { className: 'card coming' }, [
-      el('p', { className: 'lede', text: 'This feature is ready for its own section. Tell me what it should do and it will be built here.' }),
+      el('p', { className: 'lede', text: 'This feature is planned and not built yet. It will open here when it is ready.' }),
+      el('p', { className: 'muted', text: 'Built so far: sonic-loom (Feature 1), Sarkari Yojana Mitra (Feature 2), Raksha SOS (Feature 3).' }),
     ]),
   );
 }
 
-// ---------- Zero-Hunting Launcher (Feature 2): pay by voice through the UPI app ----------
-// Payee UPI IDs are kept on this device only (localStorage), never on the server.
+// ---------- Sarkari Yojana Mitra (Feature 2): schemes that may fit the person ----------
+// The matching runs on the server (lib/schemes.js). Results are guidance; the official portal confirms eligibility.
 
-const PAYEES_KEY = 'bk-payees';
+const OCC_LABELS = { student: 'Student', farmer: 'Kisan (farmer)', shopkeeper: 'Dukandar (shop)', artisan: 'Karigar (artisan)', vendor: 'Thela / vendor', labour: 'Mazdoor (labour)' };
 
-function loadPayees() {
-  try { return JSON.parse(localStorage.getItem(PAYEES_KEY) || '{}'); } catch { return {}; }
+function schemeCard(s) {
+  return el('li', { className: 'scheme' }, [
+    el('div', { className: 'title', text: s.name }),
+    el('div', { className: 'meta', text: s.ministry }),
+    el('p', { text: s.benefit }),
+    el('p', { className: 'muted', text: s.note }),
+    el('strong', { text: 'Documents chahiye:' }),
+    el('ul', { className: 'docs' }, s.documents.map((d) => el('li', { text: d }))),
+    s.missing.length ? el('p', { className: 'muted', text: 'Ye jaankari bataane par pakka pata chalega: ' + s.missing.join(', ') }) : null,
+    el('div', {}, [el('a', { className: 'btn accent small', text: 'Official portal kholein', attrs: { href: s.portal, target: '_blank', rel: 'noopener' } })]),
+  ].filter(Boolean));
 }
 
-function savePayees(map) {
-  try {
-    localStorage.setItem(PAYEES_KEY, JSON.stringify(map));
-  } catch {
-    toast('Could not save on this device.', 'warn');
-  }
-}
-
-function getPayee(name) {
-  return loadPayees()[String(name || '').trim().toLowerCase()] || null;
-}
-
-// The UPI link that opens the user's UPI app with the receiver and amount already filled in.
-function upiLink(upi, name, amount) {
-  const enc = (value) => encodeURIComponent(value).replace(/%40/g, '@');
-  return `upi://pay?pa=${enc(upi)}&pn=${enc(name)}&am=${Number(amount)}&cu=INR&tn=${enc('Bol Khata payment')}`;
-}
-
-function renderLauncher() {
-  const payees = loadPayees();
-  const rows = Object.values(payees).map((p) => el('li', { className: 'row' }, [
-    el('div', { className: 'badge', text: capitalise(p.name).slice(0, 2).toUpperCase(), attrs: { 'aria-hidden': 'true' } }),
-    el('div', { className: 'info' }, [el('div', { className: 'title', text: capitalise(p.name) }), el('div', { className: 'meta', text: [p.upi, p.phone && `WhatsApp ${p.phone}`].filter(Boolean).join(' · ') || 'No details' })]),
-    el('button', {
-      className: 'del', text: '🗑',
-      attrs: { type: 'button', 'aria-label': `Remove ${p.name}` },
-      onClick: () => {
-        const map = loadPayees();
-        delete map[p.name.trim().toLowerCase()];
-        savePayees(map);
-        renderLauncher();
-      },
-    }),
-  ]));
-
-  const nameInput = el('input', { attrs: { type: 'text', maxlength: '40', placeholder: 'Name, e.g. Ramesh', 'aria-label': 'Name', required: '' } });
-  const upiInput = el('input', { attrs: { type: 'text', placeholder: 'UPI ID (for paying), e.g. ramesh@ybl', 'aria-label': 'UPI ID' } });
-  const phoneInput = el('input', { attrs: { type: 'tel', placeholder: 'WhatsApp number, e.g. 919876543210', 'aria-label': 'WhatsApp number' } });
-  const addForm = el('form', { className: 'card inline-form' }, [
-    el('div', { className: 'card-head' }, [el('h2', { text: 'Add a person' })]),
-    el('div', { className: 'form-row' }, [nameInput, upiInput, phoneInput]),
-    el('div', {}, [el('button', { className: 'btn primary', text: 'Save', attrs: { type: 'submit' } })]),
+function renderSchemeFinder() {
+  const occupation = el('select', { attrs: { 'aria-label': 'Kaam' } }, [
+    el('option', { text: 'Kaam chunein', attrs: { value: '' } }),
+    ...Object.entries(OCC_LABELS).map(([value, label]) => el('option', { text: label, attrs: { value } })),
   ]);
-  addForm.addEventListener('submit', (event) => {
+  const age = el('input', { attrs: { type: 'number', min: '0', max: '120', placeholder: 'Umar (saal)', 'aria-label': 'Age' } });
+  const income = el('input', { attrs: { type: 'number', min: '0', placeholder: 'Saalana aay (₹)', 'aria-label': 'Yearly income' } });
+  const gender = el('select', { attrs: { 'aria-label': 'Gender' } }, [
+    el('option', { text: 'Ling chunein', attrs: { value: '' } }),
+    el('option', { text: 'Mahila', attrs: { value: 'female' } }),
+    el('option', { text: 'Purush', attrs: { value: 'male' } }),
+  ]);
+  const stateInput = el('input', { attrs: { type: 'text', maxlength: '40', placeholder: 'State, e.g. Karnataka', 'aria-label': 'State' } });
+  const form = el('form', { className: 'card inline-form' }, [
+    el('div', { className: 'card-head' }, [el('h2', { text: 'Apni jaankari bharein' })]),
+    el('div', { className: 'form-row' }, [occupation, age, income]),
+    el('div', { className: 'form-row' }, [gender, stateInput, el('button', { className: 'btn primary', text: 'Yojana dhoondhein', attrs: { type: 'submit' } })]),
+  ]);
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const name = nameInput.value.trim();
-    const upi = upiInput.value.trim();
-    const phone = phoneInput.value.replace(/\D/g, '');
-    if (!name) return;
-    if (!upi && !phone) {
-      toast('Add a UPI ID, a WhatsApp number, or both.', 'warn');
-      return;
+    const profile = { occupation: occupation.value, age: age.value, income: income.value, gender: gender.value, state: stateInput.value };
+    try {
+      state.lastSchemes = await api('/api/schemes', { method: 'POST', body: { profile } });
+      renderSchemeFinder();
+    } catch (err) {
+      toast(err.message, 'error');
     }
-    if (upi && !/^[\w.-]+@[\w.-]+$/.test(upi)) {
-      toast('UPI ID looks wrong. Example: ramesh@ybl', 'warn');
-      return;
-    }
-    const map = loadPayees();
-    map[name.toLowerCase()] = { name, upi, phone };
-    savePayees(map);
-    toast('Payee saved.', 'good');
-    renderLauncher();
   });
+
+  const result = state.lastSchemes;
+  const sections = [];
+  if (result) {
+    sections.push(el('p', { className: 'lede', text: result.message }));
+    const { eligible, check, not } = result.groups;
+    if (eligible.length) sections.push(el('div', { className: 'card' }, [el('h2', { text: 'Aapke jawab se fit (' + eligible.length + ')' }), el('ul', { className: 'schemes' }, eligible.map(schemeCard))]));
+    if (check.length) sections.push(el('div', { className: 'card' }, [el('h2', { text: 'Aur jaankari chahiye (' + check.length + ')' }), el('ul', { className: 'schemes' }, check.map(schemeCard))]));
+    if (not.length) sections.push(el('details', { className: 'card' }, [el('summary', { text: 'Aapke liye fit nahi (' + not.length + ')' }), el('ul', { className: 'schemes' }, not.map(schemeCard))]));
+  }
 
   $('feature-page').replaceChildren(
     el('p', { className: 'eyebrow', text: 'Feature 2' }),
-    el('h1', { text: 'Zero-Hunting Launcher' }),
-    el('p', { className: 'lede', text: 'Say what you want. The app opens the right app for you. You tap once and approve with your fingerprint or PIN.' }),
-    el('div', { className: 'card' }, [
-      el('h2', { text: 'Pay by voice' }),
-      el('p', { className: 'lede', text: 'Save the receiver\'s UPI ID below. Then say "Ramesh ko 250 rupaye bhejo" in Start conversation.' }),
+    el('h1', { text: 'Sarkari Yojana Mitra' }),
+    el('p', { className: 'lede', text: 'Apni baat bolein ya form bharein. Main aapke liye yojana, documents aur official portal dikhaunga. Final eligibility official portal par hi confirm hogi.' }),
+    el('p', { className: 'muted', text: 'Bolne ka example: "Main Bangalore mein student hoon, family income 2 lakh hai, kaunsi scholarship milegi?"' }),
+    form,
+    ...sections,
+  );
+}
+
+// ---------- Raksha SOS (Feature 3): emergency help. Frontend only: no server calls. ----------
+
+const SOS_TRIGGERS = [
+  'bachao', 'bachaao', 'bachau', 'bachaiye', 'emergency', 'ambulance', 'ambulance bulao', 'ambulance chahiye',
+  'police bulao', 'police chahiye', 'sos', 'help me', 'help', 'madad', 'madad karo',
+];
+// Words that end the alert when said during it.
+const SOS_SAFE_WORDS = ['safe', 'theek', 'band', 'exit'];
+const SOS_CONTACT_KEY = 'raksha_emergency_contact';
+const SOS_HELPLINES = [
+  { number: '112', label: 'National Emergency', detail: 'Police / Fire / Medical' },
+  { number: '108', label: 'Emergency Ambulance', detail: 'Ambulance' },
+  { number: '1930', label: 'Cyber Crime & Scam Helpline', detail: 'Online fraud and scams' },
+  { number: '181', label: 'Women Helpline', detail: 'Women in distress' },
+  { number: '14567', label: 'Senior Citizens Helpline', detail: 'Help for elderly people' },
+];
+const sos = { active: false, location: null, locationStatus: 'idle' }; // idle | looking | ok | denied | unsupported
+
+// True when the words (not letters inside other words) contain an emergency trigger, in any case.
+function isSosTrigger(text) {
+  const clean = ` ${String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()} `;
+  return SOS_TRIGGERS.some((trigger) => clean.includes(` ${trigger} `));
+}
+
+function getSosContact() {
+  try {
+    return localStorage.getItem(SOS_CONTACT_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveSosContact(raw) {
+  let digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+  if (!/^[6-9]\d{9}$/.test(digits)) {
+    toast('Enter a valid 10-digit mobile number.', 'warn');
+    return false;
+  }
+  try {
+    localStorage.setItem(SOS_CONTACT_KEY, digits);
+  } catch {
+    toast('Could not save the number on this device.', 'warn');
+    return false;
+  }
+  toast('Family number saved.', 'good');
+  refreshSosCard();
+  return true;
+}
+
+function sosLocationText() {
+  if (sos.locationStatus === 'ok' && sos.location) return `Location: ${sos.location.lat}, ${sos.location.lng}`;
+  if (sos.locationStatus === 'looking') return 'Location dhoondh rahe hain…';
+  if (sos.locationStatus === 'denied') return 'Location unavailable — sending SOS without GPS.';
+  if (sos.locationStatus === 'unsupported') return 'Location is not supported on this device — sending SOS without GPS.';
+  return 'Location abhi nahi mili. "Refresh Location" dabayein.';
+}
+
+// The WhatsApp SOS link: to the family number if saved, otherwise WhatsApp lets the user pick a contact.
+function sosWhatsAppHref() {
+  const contact = getSosContact();
+  const where = sos.locationStatus === 'ok' && sos.location
+    ? `My live location: https://maps.google.com/?q=${sos.location.lat},${sos.location.lng}`
+    : 'Location unavailable — sending SOS without GPS.';
+  const text = `EMERGENCY! I need help immediately. ${where}`;
+  const base = contact ? `https://wa.me/91${contact}` : 'https://wa.me/';
+  return `${base}?text=${encodeURIComponent(text)}`;
+}
+
+// Updates the parts of the SOS page that change (location text, WhatsApp link, family number).
+function refreshSosCard() {
+  const loc = $('sos-location');
+  if (loc) loc.textContent = sosLocationText();
+  const wa = $('sos-whatsapp');
+  if (wa) wa.href = sosWhatsAppHref();
+  const contactLabel = $('sos-contact-label');
+  if (contactLabel) {
+    const saved = getSosContact();
+    contactLabel.textContent = saved ? `Saved: +91 ${saved.slice(0, 5)} ${saved.slice(5)}` : 'Abhi koi family number save nahi hai.';
+  }
+}
+
+function getSosLocation() {
+  if (!('geolocation' in navigator)) {
+    sos.locationStatus = 'unsupported';
+    refreshSosCard();
+    return;
+  }
+  sos.locationStatus = 'looking';
+  refreshSosCard();
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      sos.location = { lat: pos.coords.latitude.toFixed(5), lng: pos.coords.longitude.toFixed(5) };
+      sos.locationStatus = 'ok';
+      refreshSosCard();
+    },
+    () => {
+      sos.location = null;
+      sos.locationStatus = 'denied';
+      refreshSosCard();
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+  );
+}
+
+function speakSos(message) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(message);
+  utterance.lang = 'hi-IN';
+  utterance.rate = 0.95;
+  speechSynthesis.speak(utterance);
+}
+
+function setSosMode(on) {
+  sos.active = on;
+  document.body.dataset.sos = on ? 'on' : 'off';
+  $('sos-banner').hidden = !on;
+}
+
+// Switches to Raksha SOS from any screen, turns on the red alert, finds the location, and speaks a calm confirmation.
+function activateSos() {
+  closeConfirm(); // close any open sale sheet, so it cannot cover the emergency screen
+  closeTrust();
+  setSosMode(true);
+  location.hash = '#f-3';
+  renderRaksha();
+  getSosLocation();
+  speakSos('Raksha SOS chalu ho gaya hai. Aap 112 ya 108 par turant call kar sakte hain, ya family ko location bhej sakte hain.');
+}
+
+function deactivateSos() {
+  setSosMode(false);
+  if (currentView() === 'feature' && route().feature.id === 'f-3') renderRaksha();
+  toast('SOS band kar diya.', 'good');
+}
+
+function renderRaksha() {
+  const helplines = SOS_HELPLINES.map((h) => el('a', {
+    className: 'helpline',
+    attrs: { href: `tel:${h.number}`, 'aria-label': `Call ${h.number}, ${h.label}` },
+  }, [
+    el('span', { className: 'helpline-number', text: h.number }),
+    el('span', { className: 'helpline-label', text: h.label }),
+    el('span', { className: 'helpline-detail', text: h.detail }),
+  ]));
+
+  const contactInput = el('input', {
+    attrs: { type: 'tel', inputmode: 'numeric', maxlength: '14', placeholder: '10-digit mobile number', 'aria-label': 'Family emergency mobile number' },
+  });
+  contactInput.value = getSosContact();
+  const saveContact = el('button', { className: 'btn primary', text: 'Save number', attrs: { type: 'button' } });
+  saveContact.addEventListener('click', () => saveSosContact(contactInput.value));
+
+  const refresh = el('button', { className: 'btn ghost', text: 'Refresh Location', attrs: { type: 'button' } });
+  refresh.addEventListener('click', getSosLocation);
+
+  const whatsapp = el('a', {
+    className: 'sos-wa',
+    text: 'Send WhatsApp SOS',
+    attrs: { id: 'sos-whatsapp', href: sosWhatsAppHref(), target: '_blank', rel: 'noopener' },
+  });
+
+  const exit = el('button', { className: 'btn sos-exit', text: "I'm Safe / Exit Alert", attrs: { type: 'button' } });
+  exit.addEventListener('click', deactivateSos);
+
+  $('feature-page').replaceChildren(
+    el('div', { className: 'sos-alert' + (sos.active ? ' on' : '') }, [
+      el('span', { className: 'sos-badge', text: 'SOS', attrs: { 'aria-hidden': 'true' } }),
+      el('div', { className: 'sos-alert-text' }, [
+        el('strong', { text: sos.active ? 'Emergency mode chalu hai' : 'Emergency help' }),
+        el('span', { text: sos.active ? 'Neeche se turant call ya message bhejein.' : 'Zaroorat ho to yahan se call karein.' }),
+      ]),
+      exit,
     ]),
-    addForm,
+    el('h1', { text: 'Raksha SOS' }),
     el('div', { className: 'card' }, [
-      el('div', { className: 'card-head' }, [el('h2', { text: 'Saved payees' })]),
-      rows.length ? el('ul', { className: 'rows' }, rows) : el('p', { className: 'empty', text: 'No payees yet. Add one above.' }),
+      el('h2', { text: '1-tap helpline' }),
+      el('div', { className: 'helpline-grid' }, helplines),
+    ]),
+    el('div', { className: 'card sos-card' }, [
+      el('h2', { text: 'Live location + WhatsApp SOS' }),
+      el('p', { className: 'lede', text: sosLocationText(), attrs: { id: 'sos-location' } }),
+      el('div', { className: 'sos-row' }, [refresh]),
+      whatsapp,
+      el('div', { className: 'sos-contact' }, [
+        el('label', { text: 'Family emergency number' }),
+        el('p', { className: 'muted', text: '', attrs: { id: 'sos-contact-label' } }),
+        el('div', { className: 'sos-row' }, [contactInput, saveContact]),
+      ]),
     ]),
   );
+  refreshSosCard();
+}
+
+$('sos-exit').addEventListener('click', deactivateSos);
+
+// ---------- Kisan Sahayak (Feature 4): farming questions answered by Gemini on the server ----------
+
+const FARM_WORDS = ['fasal', 'kheti', 'kisan', 'khet', 'beej', 'khad', 'keeda', 'sinchai', 'peelapan', 'gehu', 'dhan', 'makka',
+  'bimari', 'mitti', 'paudha', 'फसल', 'खेती', 'किसान', 'खेत', 'बीज', 'खाद', 'कीड़ा', 'सिंचाई', 'पीलापन', 'गेहूं', 'धान', 'मक्का',
+  'बीमारी', 'मिट्टी', 'पौधा'];
+const FARM_QUESTION_WORDS = ['kya', 'kaise', 'kab', 'kyon', 'kyun', 'karun', 'karu', 'kaun', 'bataiye', 'batao', 'kaunsi',
+  'क्या', 'कैसे', 'कब', 'क्यों', 'करूं', 'कौन', 'बताइए', 'बताओ', 'कौनसी'];
+
+// True when the sentence has a farming word and a question word, so it is a farming question.
+function isFarmQuestion(text) {
+  const clean = ` ${String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()} `;
+  return FARM_WORDS.some((w) => clean.includes(` ${w} `)) && FARM_QUESTION_WORDS.some((w) => clean.includes(` ${w} `));
+}
+
+async function askFarmAndSpeak(text) {
+  addBubble('assistant', 'Kisan Sahayak jawab dhoondh raha hai…');
+  try {
+    const result = await api('/api/farm-help', { method: 'POST', body: { text } });
+    state.farmAnswer = { question: text, answer: result.answer };
+    addBubble('assistant', result.answer);
+    if (route().feature.id === 'f-4') renderView('feature');
+    speak(result.answer.slice(0, 400));
+  } catch (err) {
+    addBubble('assistant', err.message);
+    speak(err.message);
+  }
+}
+
+function renderFarmHelp() {
+  const input = el('textarea', {
+    attrs: { rows: '3', maxlength: '500', placeholder: 'Jaise: meri gehu ki fasal mein peelapan hai, kya karun?', 'aria-label': 'Your farming question' },
+  });
+  const ask = el('button', { className: 'btn primary', text: 'Poochhein', attrs: { type: 'submit' } });
+  const form = el('form', { className: 'card inline-form' }, [
+    el('div', { className: 'card-head' }, [el('h2', { text: 'Kheti ka sawal poochhein' })]),
+    input,
+    el('div', {}, [ask]),
+  ]);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (!question) {
+      toast('Sawal likhein.', 'warn');
+      return;
+    }
+    ask.disabled = true;
+    try {
+      const result = await api('/api/farm-help', { method: 'POST', body: { text: question } });
+      state.farmAnswer = { question, answer: result.answer };
+      renderFarmHelp();
+      speak(result.answer.slice(0, 400));
+    } catch (err) {
+      toast(err.message, 'error');
+      ask.disabled = false;
+    }
+  });
+
+  const last = state.farmAnswer;
+  $('feature-page').replaceChildren(...[
+    el('p', { className: 'eyebrow', text: 'Feature 4 of 15' }),
+    el('h1', { text: 'Kisan Sahayak' }),
+    el('p', { className: 'lede', text: 'Kheti ka sawal bolein ya likhein. Main simple Hinglish mein jawab dunga. Pesticide ya khad ki dose ke liye hamesha product ka label aur KVK ki salah lein.' }),
+    form,
+    last ? el('div', { className: 'card' }, [
+      el('h2', { text: 'Aapka sawal' }),
+      el('p', { text: last.question }),
+      el('h2', { text: 'Jawab' }),
+      el('p', { className: 'farm-answer', text: last.answer }),
+    ]) : null,
+    el('div', { className: 'card' }, [
+      el('h2', { text: 'Kisan Call Centre' }),
+      el('p', { className: 'lede', text: 'Free salah ke liye call karein.' }),
+      el('a', { className: 'btn accent', text: 'Call 1800-180-1551', attrs: { href: 'tel:18001801551' } }),
+    ]),
+  ].filter(Boolean));
+}
+
+// ---------- Study and Task Reminders by Voice (Feature 5): saved on this device ----------
+
+const REMINDERS_KEY = 'bk-reminders';
+const REMINDER_WORDS = ['reminder', 'remind', 'yaad', 'yaadd', 'remember', 'alarm', 'alaram', 'alram', 'alaarm'];
+const REMINDER_FILLER = ['reminder', 'remind', 'yaad', 'dilana', 'dilao', 'dila', 'set', 'karo', 'kar', 'do', 'roz', 'daily', 'har', 'din', 'baje', 'bje', 'bg', 'bj', 'bajne', 'am', 'pm', 'ka', 'ki', 'ke', 'ko', 'mujhe', 'mere', 'mero', 'meri', 'mera', 'liye', 'hai', 'karna', 'chahiye', 'kal', 'alarm', 'alaram', 'alram', 'alaarm'];
+
+function loadReminders() {
+  try { return JSON.parse(localStorage.getItem(REMINDERS_KEY) || '[]'); } catch { return []; }
+}
+
+function saveReminders(list) {
+  try {
+    localStorage.setItem(REMINDERS_KEY, JSON.stringify(list));
+  } catch {
+    toast('Could not save the reminder on this device.', 'warn');
+  }
+}
+
+// Reads a time such as "7 baje", "7:30 pm" or "5 am". Returns { hour, minute } in 24-hour form, or null.
+// Without am or pm: 1 to 6 means afternoon or evening, 7 to 11 means morning, 12 means noon.
+function parseReminderTime(text) {
+  const clean = String(text || '').replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966)).toLowerCase();
+  const match = clean.match(/(\d{1,2})(?::(\d{2}))?\s*(baje|bje|am|pm)?/);
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = match[2] ? Number(match[2]) : 0;
+  if (hour > 23 || minute > 59) return null;
+  const suffix = match[3] === 'am' || match[3] === 'pm' ? match[3] : null; // "baje" is not am or pm
+  if (suffix === 'pm' && hour < 12) hour += 12;
+  if (suffix === 'am' && hour === 12) hour = 0;
+  if (!suffix) {
+    if (hour >= 1 && hour <= 6) hour += 12;
+    if (hour === 12) hour = 12;
+  }
+  return { hour, minute };
+}
+
+// The next time a reminder should fire, from now.
+function nextReminderTime(hour, minute, from = new Date(), tomorrow = false) {
+  const next = new Date(from);
+  next.setHours(hour, minute, 0, 0);
+  if (tomorrow || next.getTime() <= from.getTime()) next.setDate(next.getDate() + 1);
+  return next.getTime();
+}
+
+// True when the sentence asks to set a reminder: a reminder word and a time.
+function isReminderRequest(text) {
+  const clean = ` ${String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\s:]/gu, ' ').replace(/\s+/g, ' ').trim()} `;
+  const hasWord = REMINDER_WORDS.some((w) => clean.includes(` ${w} `));
+  // "roz 7 baje padhai" is also a reminder: a daily word plus a study or task word.
+  const dailyTask = ['roz', 'daily', 'har din'].some((w) => clean.includes(w))
+    && ['padhai', 'study', 'revision', 'dawai', 'kaam', 'task'].some((w) => clean.includes(` ${w} `));
+  return (hasWord || dailyTask) && parseReminderTime(text) !== null;
+}
+
+// Creates a reminder from a spoken or typed sentence, and confirms it.
+function addReminderFromText(text) {
+  const time = parseReminderTime(text);
+  const clean = ` ${String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()} `;
+  const daily = ['roz', 'daily', 'har din'].some((w) => clean.includes(` ${w} `) || clean.includes(w));
+  const subjectWords = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/)
+    .filter((w) => w && !REMINDER_FILLER.includes(w) && !/^\d+$/.test(w));
+  const isAlarm = ['alarm', 'alaram', 'alram', 'alaarm'].some((w) => clean.includes(` ${w} `));
+  const tomorrow = clean.includes(' kal ');
+  const subject = subjectWords.join(' ') || (isAlarm ? 'Alarm' : 'Reminder');
+  const reminder = {
+    id: String(Date.now()) + Math.random().toString(36).slice(2, 6),
+    subject: subject.charAt(0).toUpperCase() + subject.slice(1),
+    hour: time.hour,
+    minute: time.minute,
+    daily,
+    nextAt: nextReminderTime(time.hour, time.minute, new Date(), tomorrow),
+  };
+  saveReminders([...loadReminders(), reminder]);
+  const when = `${String(time.hour).padStart(2, '0')}:${String(time.minute).padStart(2, '0')}`;
+  const day = daily ? 'roz' : tomorrow ? 'kal' : 'aaj';
+  const message = `${reminder.subject} ka reminder ${day} ${when} baje set ho gaya.`;
+  addBubble('assistant', message);
+  speak(message);
+  renderView('feature');
+  return reminder;
+}
+
+function deleteReminder(id) {
+  saveReminders(loadReminders().filter((r) => r.id !== id));
+  renderView('feature');
+}
+
+// Fires every reminder whose time has come. Runs while the page is open.
+function checkReminders() {
+  const now = Date.now();
+  const list = loadReminders();
+  let changed = false;
+  for (const r of list) {
+    if (r.nextAt && now >= r.nextAt) {
+      const message = `Yaad dilana: ${r.subject}. Abhi ka time hai.`;
+      toast(message, 'good');
+      addBubble('assistant', message);
+      speak(message);
+      if (r.daily) {
+        r.nextAt = nextReminderTime(r.hour, r.minute, new Date(now + 60000));
+      } else {
+        r.nextAt = 0; // one-time reminder: done
+      }
+      changed = true;
+    }
+  }
+  if (changed) {
+    saveReminders(list);
+    if (route().feature.id === 'f-5') renderView('feature');
+  }
+}
+
+function startReminderLoop() {
+  setInterval(checkReminders, 15000);
+}
+
+function renderStudy() {
+  const input = el('input', {
+    attrs: { type: 'text', maxlength: '120', placeholder: 'Jaise: roz 7 baje padhai, ya 5 baje maths revision', 'aria-label': 'Reminder in your words' },
+  });
+  const form = el('form', { className: 'card inline-form' }, [
+    el('div', { className: 'card-head' }, [el('h2', { text: 'Naya reminder set karein' })]),
+    el('div', { className: 'form-row' }, [input, el('button', { className: 'btn primary', text: 'Set reminder', attrs: { type: 'submit' } })]),
+    el('p', { className: 'muted', text: 'Time ke saath likhein, jaise "7 baje" ya "7:30 pm". "roz" likhne par ye har din aayega.' }),
+  ]);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!isReminderRequest(text)) {
+      toast('Time bhi likhein, jaise "roz 7 baje padhai".', 'warn');
+      return;
+    }
+    addReminderFromText(text);
+  });
+
+  const list = loadReminders().filter((r) => r.nextAt !== 0 || r.daily);
+  const rows = list.map((r) => el('li', { className: 'row' }, [
+    el('div', { className: 'badge', text: r.daily ? 'R' : '1', attrs: { 'aria-hidden': 'true' } }),
+    el('div', { className: 'info' }, [
+      el('div', { className: 'title', text: r.subject }),
+      el('div', { className: 'meta', text: `${String(r.hour).padStart(2, '0')}:${String(r.minute).padStart(2, '0')} · ${r.daily ? 'Roz' : 'Ek baar'}` }),
+    ]),
+    el('button', {
+      className: 'del', text: '🗑',
+      attrs: { type: 'button', 'aria-label': `Delete reminder: ${r.subject}` },
+      onClick: () => deleteReminder(r.id),
+    }),
+  ]));
+
+  $('feature-page').replaceChildren(...[
+    el('p', { className: 'eyebrow', text: 'Feature 5 of 15' }),
+    el('h1', { text: 'Study and Task Reminders by Voice' }),
+    el('p', { className: 'lede', text: 'Padhai aur roz ke kaam ke reminder bolkar ya likhkar set karein. Time aane par app yaad dilayega.' }),
+    form,
+    el('div', { className: 'card' }, [
+      el('h2', { text: 'Aapke reminders' }),
+      rows.length ? el('ul', { className: 'rows' }, rows) : el('p', { className: 'empty', text: 'Abhi koi reminder nahi hai.' }),
+    ]),
+  ]);
 }
 
 function renderView(view) {
@@ -1230,5 +1618,6 @@ api('/api/speech-status')
 if (!$('thread').children.length) {
   $('thread').append(el('p', { className: 'placeholder', text: 'Tap Start conversation, then just talk. Or type a command below.' }));
 }
+startReminderLoop();
 refreshStatus();
 showView();

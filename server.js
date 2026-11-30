@@ -8,7 +8,8 @@ const { parseSale, summarize } = require('./lib/parse');
 const { parseCommand } = require('./lib/commands');
 const { balanceFor, lastEntryOn, describeEntry, capitalise } = require('./lib/ledger');
 const { speechEnabled, transcribe } = require('./lib/transcribe');
-const { parseLaunch } = require('./lib/launcher');
+const { isSchemeQuestion, parseProfile, matchSchemes, summaryMessage, sanitizeProfile } = require('./lib/schemes');
+const { askFarmHelp, farmKeyReady } = require('./lib/farmhelp');
 
 const PORT = Number(process.env.PORT) || 3001;
 const HOST = '0.0.0.0';
@@ -131,9 +132,11 @@ function addEntry(fields) {
 
 // Runs a spoken command. Plain sales are returned for the user to confirm, not saved here.
 function runCommand(text, options = {}) {
-  // Zero-Hunting Launcher: WhatsApp, maps, helplines and government sites. Only prepares the action.
-  const launch = parseLaunch(text);
-  if (launch) return { type: 'launch', preview: true, ...launch };
+  // Sarkari Yojana Mitra: a question about government schemes, answered with matching schemes (no saving).
+  if (isSchemeQuestion(text)) {
+    const groups = matchSchemes(parseProfile(text));
+    return { type: 'schemes', profile: parseProfile(text), groups, message: summaryMessage(groups) };
+  }
 
   const cmd = parseCommand(text);
   const date = todayISO();
@@ -161,13 +164,6 @@ function runCommand(text, options = {}) {
       if (balance > 0) message = `${name} par ₹${balance} baaki hai.`;
       if (balance < 0) message = `${name} ka ₹${-balance} advance hai.`;
       return { type: 'balance', customer: cmd.customer, balance, message };
-    }
-    case 'pay': {
-      // Nothing is stored here. The phone opens the UPI app, where the payment is approved (PIN or fingerprint).
-      return {
-        type: 'pay', preview: true, name: cmd.name, amount: cmd.amount,
-        message: `${capitalise(cmd.name)} ko ₹${cmd.amount} bhejun? Ye aapki UPI app mein khulega, wahan fingerprint ya PIN se confirm karein.`,
-      };
     }
     case 'udhaar': {
       // Money is only written after the shopkeeper confirms. Until then, return a preview.
@@ -220,6 +216,25 @@ async function handleApi(req, res, url) {
     const date = searchParams.get('date') || todayISO();
     const day = entries.filter((e) => e.date === date);
     return send(res, 200, { date, entries: day, summary: summarize(day) });
+  }
+
+  // Kisan Sahayak: farming questions answered by Gemini. The key stays on the server.
+  if (req.method === 'POST' && pathname === '/api/farm-help') {
+    if (!farmKeyReady()) return send(res, 503, { error: 'Kisan Sahayak is not set up yet. Ask the app owner to add GEMINI_API_KEY.' });
+    const body = await readBody(req);
+    try {
+      return send(res, 200, await askFarmHelp(body.text || body.question));
+    } catch (err) {
+      return send(res, err.code === 'EMPTY' ? 400 : 502, { error: err.message });
+    }
+  }
+
+  // Scheme finder form: a profile (occupation, age, income, gender, state) or a sentence.
+  if (req.method === 'POST' && pathname === '/api/schemes') {
+    const body = await readBody(req);
+    const profile = typeof body.text === 'string' && body.text.trim() ? parseProfile(body.text) : sanitizeProfile(body.profile || {});
+    const groups = matchSchemes(profile);
+    return send(res, 200, { profile, groups, message: summaryMessage(groups) });
   }
 
   // Which voice engine the browser should use: the server (multilingual) or its own built-in voice.
@@ -299,7 +314,7 @@ const server = http.createServer(async (req, res) => {
 
 if (require.main === module) {
   server.listen(PORT, HOST, () => {
-    console.log(`Bol Khata running at http://localhost:${PORT}`);
+    console.log(`sonic-loom running at http://localhost:${PORT}`);
   });
 }
 

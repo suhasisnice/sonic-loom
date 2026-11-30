@@ -1,0 +1,112 @@
+[
+  {
+    "id": "pm-kisan",
+    "name": "PM-KISAN (Pradhan Mantri Kisan Samman Nidhi)",
+    "ministry": "Ministry of Agriculture and Farmers Welfare",
+    "benefit": "₹6,000 a year in three instalments to farmer families with cultivable land",
+    "rules": { "occupation": ["farmer"] },
+    "documents": ["Aadhaar card", "Bank account linked to Aadhaar", "Land records (khatauni / khasra)", "Mobile number"],
+    "portal": "https://pmkisan.gov.in",
+    "note": "Land ownership and state rules apply. Check the status on the portal."
+  },
+  {
+    "id": "pm-jay",
+    "name": "Ayushman Bharat PM-JAY (health cover)",
+    "ministry": "Ministry of Health and Family Welfare",
+    "benefit": "Health cover of ₹5 lakh a year per family for hospital treatment at empanelled hospitals",
+    "rules": { "maxIncome": 300000 },
+    "documents": ["Aadhaar card", "Ration card (if you have one)", "Mobile number"],
+    "portal": "https://pmjay.gov.in",
+    "note": "Eligibility is based on the family's details in the government database. Check on the portal or at a Common Service Centre."
+  },
+  {
+    "id": "pm-mudra",
+    "name": "PM Mudra Yojana (business loan)",
+    "ministry": "Ministry of Finance",
+    "benefit": "Loans without collateral for small businesses: Shishu up to ₹50,000, Kishore ₹50,000 to ₹5 lakh, Tarun ₹5 lakh to ₹10 lakh",
+    "rules": { "occupation": ["shopkeeper", "artisan", "vendor", "trader", "small business"] },
+    "documents": ["Aadhaar card", "PAN card", "Business proof or address proof", "Bank statements", "Passport-size photo"],
+    "portal": "https://www.mudra.org.in",
+    "note": "Apply through a bank or a non-bank lender. Interest rates and approval depend on the lender."
+  },
+  {
+    "id": "pm-vishwakarma",
+    "name": "PM Vishwakarma (artisans and craftspeople)",
+    "ministry": "Ministry of Micro, Small and Medium Enterprises",
+    "benefit": "Skill training, a toolkit allowance, and a collateral-free loan for traditional artisans",
+    "rules": { "occupation": ["artisan"], "minAge": 18 },
+    "documents": ["Aadhaar card", "Mobile number", "Bank account", "Details of your trade"],
+    "portal": "https://pmvishwakarma.gov.in",
+    "note": "Covers specific traditional trades. Check the trade list on the portal."
+  },
+  {
+    "id": "nsp-scholarship",
+    "name": "National Scholarship Portal (scholarships for students)",
+    "ministry": "Ministry of Education (and other departments)",
+    "benefit": "Scholarships for school, college and post-matric students, depending on category and income",
+    "rules": { "occupation": ["student"], "maxIncome": 250000 },
+    "documents": ["Aadhaar card", "Bank account", "Previous year marksheet", "Income certificate", "Caste certificate (if applicable)", "School or college admission proof"],
+    "portal": "https://scholarships.gov.in",
+    "note": "Each scholarship has its own income limit and category rules. Check each one on the portal."
+  },
+  {
+    "id": "pm-ujjwala",
+    "name": "PM Ujjwala Yojana (free LPG connection)",
+    "ministry": "Ministry of Petroleum and Natural Gas",
+    "benefit": "Free LPG connection for women from eligible low-income households",
+    "rules": { "gender": ["female"], "maxIncome": 200000 },
+    "documents": ["Aadhaar card", "Ration card or SECC proof of eligibility", "Bank account", "Passport-size photo"],
+    "portal": "https://www.pmuy.gov.in",
+    "note": "Only for households without an existing LPG connection in the family."
+  },
+  {
+    "id": "pm-svanidhi",
+    "name": "PM SVANidhi (loan for street vendors)",
+    "ministry": "Ministry of Housing and Urban Affairs",
+    "benefit": "Working capital loans for street vendors, starting at ₹10,000, with repayment incentives",
+    "rules": { "occupation": ["vendor", "street vendor", "hawker"] },
+    "documents": ["Aadhaar card", "Vending certificate or letter from the local body", "Bank account", "Mobile number"],
+    "portal": "https://pmsvanidhi.mohua.gov.in",
+    "note": "For street vendors in urban areas who were vending before a set date. Check the portal."
+  },
+  {
+    "id": "apy",
+    "name": "Atal Pension Yojana (pension after 60)",
+    "ministry": "Ministry of Finance",
+    "benefit": "A guaranteed monthly pension of ₹1,000 to ₹5,000 after age 60, based on the plan you choose",
+    "rules": { "minAge": 18, "maxAge": 40 },
+    "documents": ["Aadhaar card", "Bank account", "Mobile number"],
+    "portal": "https://www.npscra.nsdl.co.in",
+    "note": "You contribute monthly until 60. Ask your bank for the APY form."
+  },
+  {
+    "id": "pmsby",
+    "name": "PM Suraksha Bima Yojana (accident insurance)",
+    "ministry": "Ministry of Finance",
+    "benefit": "₹2 lakh accident cover for a small yearly premium",
+    "rules": { "minAge": 18, "maxAge": 70 },
+    "documents": ["Aadhaar card", "Bank account with auto-debit consent"],
+    "portal": "https://www.jansuraksha.gov.in",
+    "note": "Enrol through your bank."
+  },
+  {
+    "id": "pmjjby",
+    "name": "PM Jeevan Jyoti Bima Yojana (life insurance)",
+    "ministry": "Ministry of Finance",
+    "benefit": "₹2 lakh life cover for a low yearly premium",
+    "rules": { "minAge": 18, "maxAge": 50 },
+    "documents": ["Aadhaar card", "Bank account with auto-debit consent"],
+    "portal": "https://www.jansuraksha.gov.in",
+    "note": "Enrol through your bank."
+  },
+  {
+    "id": "pmay",
+    "name": "PM Awas Yojana (housing for families without a pucca house)",
+    "ministry": "Ministry of Housing and Urban Affairs / Rural Development",
+    "benefit": "Financial help to build or buy a house for eligible families",
+    "rules": { "maxIncome": 300000 },
+    "documents": ["Aadhaar card", "Income certificate", "Bank account", "Land or house ownership papers", "Mobile number"],
+    "portal": "https://pmaymis.gov.in",
+    "note": "Eligibility depends on whether the family already has a pucca house and on the area (rural or urban)."
+  }
+]

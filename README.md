@@ -1,4 +1,4 @@
-# Bol Khata: speak a sale, save it to the khata
+# sonic-loom: speak a sale, save it to the khata
 
 A voice-first ledger for small shops and street vendors in India.
 The shopkeeper starts a conversation with one tap, says a sale, udhaar, payment or balance in Hindi or English,
@@ -75,7 +75,7 @@ The app runs either way. The key is never stored in the code or the repo.
 
 ### The sections
 
-The sidebar lists the features. **Bol Khata** expands to its sections. Features 2 to 15 are placeholders for future features.
+The sidebar lists the features. **sonic-loom** expands to its sections. (The Bol Khata ledger is the first feature.) Features 2 to 15 are placeholders for future features.
 
 | Section | What it does |
 | --- | --- |
